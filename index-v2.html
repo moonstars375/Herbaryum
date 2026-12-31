@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dijital Herbaryum Kataloğu</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Playfair Display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            herbarium: {
+              50: '#faf7f1',
+              100: '#f2eadc',
+              200: '#e4d5bc',
+              300: '#d1ba94',
+              400: '#b89969',
+            },
+            pine: {
+              50: '#edf5f1',
+              100: '#d4e6dd',
+              600: '#2a6953',
+              700: '#1d4d3c',
+              800: '#163c2f',
+              900: '#0f2920',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #faf7f1;
+      background-image: radial-gradient(#dfd2bc 0.65px, transparent 0.65px);
+      background-size: 22px 22px;
+      color: #163c2f;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #faf7f1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #b89969;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #1d4d3c;
+    }
+
+    .specimen-card {
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .specimen-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px -12px rgba(29, 77, 60, 0.22);
+      border-color: #1d4d3c;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-up {
+      animation: fadeSlideUp 0.22s ease-out forwards;
+    }
+
+    #detailQrBox img,
+    #detailQrBox canvas {
+      margin: 0 auto;
+      display: block;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased overflow-x-hidden">
+
+  <!-- ÜST NAVİGASYON BAR -->
+  <header class="sticky top-0 z-30 bg-pine-700/95 backdrop-blur border-b border-pine-800 text-herbarium-50 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Marka Başlığı -->
+        <button id="brandHomeBtn" type="button" class="flex items-center gap-3 text-left cursor-pointer group min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-pine-800 border border-pine-600 flex items-center justify-center shrink-0 group-hover:bg-pine-600 transition">
+            <svg class="w-5 h-5 text-herbarium-50" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 21c4.5-3 7.5-7.5 7.5-12.5 0-2-.5-3.5-1.5-5C13.5 4 9.5 6.5 7 10.5c-1.5 2.4-2.5 5-2.5 7.5 0 1 .5 2 1.5 2.5C7.5 21.3 10 21.8 12 21z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 21c0-5 2-9.5 5.5-13.5M12 14l-3-2" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="font-serif text-lg sm:text-xl font-bold tracking-tight leading-tight truncate">
+              Dijital Herbaryum Kataloğu
+            </h1>
+            <p class="text-[11px] text-herbarium-200 tracking-wide truncate">
+              Etkileşimli Taksonomi, İklim &amp; Baskı Düzeyi Rehberi (<span id="totalCountBadge">12</span> Kayıt)
+            </p>
+          </div>
+        </button>
+
+        <!-- Sağ Kontroller -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="toggleAdminBtn"
+            type="button"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer bg-pine-800 border-pine-600 text-herbarium-100 hover:bg-pine-900"
+          >
+            <span id="adminDot" class="w-2 h-2 rounded-full bg-herbarium-300"></span>
+            <span id="adminLabel">Yönetici Girişi</span>
+          </button>
+
+          <!-- Yönetici Araçları (Varsayılan olarak gizli) -->
+          <div id="adminToolbar" class="hidden flex-wrap items-center gap-2">
+            <button
+              id="addPlantBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-herbarium-50 text-pine-800 hover:bg-white shadow-sm transition cursor-pointer"
+            >
+              <span>+ Yeni Kayıt Ekle</span>
+            </button>
+
+            <button
+              id="exportJsonBtn"
+              type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-pine-800 hover:bg-pine-900 border border-pine-600 text-herbarium-100 transition cursor-pointer"
+            >
+              JSON İndir
+            </button>
+
+            <label class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-pine-800 hover:bg-pine-900 border border-pine-600 text-herbarium-100 transition cursor-pointer">
+              JSON Yükle
+              <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden" />
+            </label>
+
+            <button
+              id="resetDataBtn"
+              type="button"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-pine-800 hover:bg-red-900/75 border border-pine-600 hover:border-red-400 text-herbarium-100 transition cursor-pointer"
+            >
+              Varsayılana Dön
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- YÖNETİCİ BİLGİ ŞERİDİ -->
+  <div id="adminBanner" class="hidden bg-amber-100 border-b border-amber-300 text-amber-950">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 text-xs sm:text-sm">
+      <span class="font-bold">Yönetici Düzenleme Modu Aktif:</span> 7 başlık altındaki tüm metinleri, taksonomiyi, baskı düzeyini ve canlı/herbaryum görsellerini düzenleyip her kaydın <code class="bg-amber-200/70 px-1 rounded">#bitki-ID</code> bağlantısını kopyalayabilirsiniz.
+    </div>
+  </div>
+
+  <!-- ANA İÇERİK -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- GÖRÜNÜM 1: KATALOG LİSTESİ -->
+    <section id="listView" class="space-y-6 fade-up">
+      <!-- Arama & Baskı Düzeyi Filtreleri -->
+      <div class="bg-white/85 border border-herbarium-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-pine-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+            </svg>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Türkçe ad, bilimsel ad, familya veya morfolojiye göre ara..."
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-herbarium-50 text-pine-900 placeholder:text-pine-600/60 text-sm border border-herbarium-300 focus:outline-none focus:ring-2 focus:ring-pine-700/30"
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5" id="pressureFilters">
+            <button type="button" data-level="all" class="lvl-btn px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-pine-700 text-herbarium-50 border border-pine-700">
+              Tümü (12)
+            </button>
+            <button type="button" data-level="Düşük" class="lvl-btn px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-herbarium-50 text-pine-800 border border-herbarium-300 hover:bg-herbarium-100">
+              Düşük
+            </button>
+            <button type="button" data-level="Orta" class="lvl-btn px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-herbarium-50 text-pine-800 border border-herbarium-300 hover:bg-herbarium-100">
+              Orta
+            </button>
+            <button type="button" data-level="Yüksek" class="lvl-btn px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-herbarium-50 text-pine-800 border border-herbarium-300 hover:bg-herbarium-100">
+              Yüksek
+            </button>
+            <button type="button" data-level="Bilinmiyor" class="lvl-btn px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-herbarium-50 text-pine-800 border border-herbarium-300 hover:bg-herbarium-100">
+              Bilinmiyor
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Boş Sonuç -->
+      <div id="emptyState" class="hidden text-center py-14 bg-white border border-herbarium-200 rounded-2xl">
+        <h3 class="font-serif text-lg font-bold text-pine-900">Eşleşen bitki kaydı bulunamadı</h3>
+        <p class="text-sm text-pine-700/80 mt-1">Arama terimini veya baskı düzeyi filtresini değiştirmeyi deneyin.</p>
+      </div>
+
+      <!-- Bitki Kartları Izgarası -->
+      <div id="plantsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- JS ile doldurulur -->
+      </div>
+    </section>
+
+    <!-- GÖRÜNÜM 2: BİTKİ DETAY SAYFASI (#bitki-1 .. #bitki-12) -->
+    <section id="detailView" class="hidden fade-up space-y-6 max-w-4xl mx-auto">
+      <!-- Üst Aksiyon Çubuğu -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button
+          id="backToListBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-herbarium-100 border border-herbarium-300 text-pine-900 text-sm font-semibold shadow-sm transition cursor-pointer"
+        >
+          <span>&larr; Tüm Bitkilere Dön</span>
+        </button>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="copyDetailLinkBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pine-700 hover:bg-pine-800 text-herbarium-50 text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            </svg>
+            <span>Bu Sayfanın Bağlantısını Kopyala</span>
+          </button>
+
+          <button
+            id="detailEditBtn"
+            type="button"
+            class="hidden px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs sm:text-sm font-semibold transition cursor-pointer"
+          >
+            Bu Kaydı Düzenle
+          </button>
+
+          <button
+            id="detailDeleteBtn"
+            type="button"
+            class="hidden px-3.5 py-2 rounded-xl bg-red-100 hover:bg-red-200 border border-red-300 text-red-800 text-xs sm:text-sm font-semibold transition cursor-pointer"
+          >
+            Sil
+          </button>
+        </div>
+      </div>
+
+      <!-- Tür Başlık Kartı -->
+      <div class="bg-white border border-herbarium-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <span id="detIdBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-pine-100 text-pine-800 border border-pine-700/15"></span>
+          <span id="detNoteTagBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-herbarium-100 text-pine-800 border border-herbarium-300"></span>
+          <span id="detFamilyBadge" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-pine-50 text-pine-700"></span>
+        </div>
+        <h2 id="detTurkceAd" class="font-serif text-3xl sm:text-4xl font-bold text-pine-900 leading-tight"></h2>
+        <p id="detBilimselAd" class="text-base sm:text-lg italic text-pine-700 mt-1"></p>
+      </div>
+
+      <!-- Çift Görsel Kartı: Canlı Hali + Herbaryum / Preslenmiş Hali -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="bg-white border border-herbarium-200 rounded-2xl overflow-hidden shadow-sm">
+          <div class="px-4 py-2.5 bg-pine-50 border-b border-herbarium-200 flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-pine-800">Canlı Hali</span>
+            <span class="text-[11px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">Doğadaki Form</span>
+          </div>
+          <div class="aspect-[4/3] bg-herbarium-50 flex items-center justify-center overflow-hidden">
+            <img id="detCanliImg" src="" alt="Canlı hali görseli" class="w-full h-full object-cover hidden" />
+            <div id="detCanliPlaceholder" class="text-center p-6 text-pine-700/65">
+              <svg class="w-10 h-10 mx-auto mb-2 opacity-55" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <p class="text-xs font-medium">Canlı hali görseli henüz eklenmedi</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white border border-herbarium-200 rounded-2xl overflow-hidden shadow-sm">
+          <div class="px-4 py-2.5 bg-herbarium-100 border-b border-herbarium-200 flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-pine-800">Herbaryum / Preslenmiş Hali</span>
+            <span class="text-[11px] font-semibold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-full">Preslenmiş Örnek</span>
+          </div>
+          <div class="aspect-[4/3] bg-herbarium-50 flex items-center justify-center overflow-hidden">
+            <img id="detHerbaryumImg" src="" alt="Herbaryum hali görseli" class="w-full h-full object-cover hidden" />
+            <div id="detHerbaryumPlaceholder" class="text-center p-6 text-pine-700/65">
+              <svg class="w-10 h-10 mx-auto mb-2 opacity-55" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
+              <p class="text-xs font-medium">Herbaryum / preslenmiş görseli henüz eklenmedi</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7 ANA BAŞLIK KARTLARI -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- 1. İklim Değişikliğinden Etkilenme Biçimi -->
+        <div class="bg-white border border-herbarium-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center gap-2.5 mb-3">
+            <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+              </svg>
+            </div>
+            <h3 class="font-serif text-lg font-bold text-pine-900">1. İklim Değişikliğinden Etkilenme Biçimi</h3>
+          </div>
+          <p id="detIklimEtkisi" class="text-sm leading-relaxed text-pine-800/90"></p>
+        </div>
+
+        <!-- 2. Karşı Karşıya Olduğu Tehditler -->
+        <div class="bg-white border border-herbarium-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center gap-2.5 mb-3">
+            <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
+              </svg>
+            </div>
+            <h3 class="font-serif text-lg font-bold text-pine-900">2. Karşı Karşıya Olduğu Tehditler</h3>
+          </div>
+          <p id="detTehditler" class="text-sm leading-relaxed text-pine-800/90"></p>
+        </div>
+
+        <!-- 3. Habitat Kaybı ve İnsan Faaliyetlerinden Etkilenme Durumu -->
+        <div class="bg-white border border-herbarium-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center gap-2.5 mb-3">
+            <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1" />
+              </svg>
+            </div>
+            <h3 class="font-serif text-lg font-bold text-pine-900">3. Habitat Kaybı ve İnsan Faaliyetlerinden Etkilenme Durumu</h3>
+          </div>
+          <p id="detHabitat" class="text-sm leading-relaxed text-pine-800/90"></p>
+        </div>
+
+        <!-- 4. İnsan Etkisi / Baskı Düzeyi -->
+        <div class="bg-white border border-herbarium-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-pine-50 text-pine-700 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+              </div>
+              <h3 class="font-serif text-lg font-bold text-pine-900">4. İnsan Etkisi / Baskı Düzeyi</h3>
+            </div>
+            <span id="detBaskiBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0"></span>
+          </div>
+          <p id="detBaskiAciklama" class="text-sm leading-relaxed text-pine-800/90 mb-4"></p>
+
+          <!-- 3 Kademeli Düzey Göstergesi -->
+          <div class="mt-auto bg-herbarium-50 border border-herbarium-200 rounded-xl p-3">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-pine-700 mb-1.5">
+              <span>Baskı Düzeyi Göstergesi</span>
+              <span id="detBaskiDuzeyText"></span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <div id="detLvl1" class="h-2 rounded-full bg-herbarium-200 transition-colors"></div>
+              <div id="detLvl2" class="h-2 rounded-full bg-herbarium-200 transition-colors"></div>
+              <div id="detLvl3" class="h-2 rounded-full bg-herbarium-200 transition-colors"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Ekolojik Değeri ve Önemi -->
+        <div class="bg-white border border-herbarium-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center gap-2.5 mb-3">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
+            </div>
+            <h3 class="font-serif text-lg font-bold text-pine-900">5. Ekolojik Değeri ve Önemi</h3>
+          </div>
+          <p id="detEkolojik" class="text-sm leading-relaxed text-pine-800/90"></p>
+        </div>
+
+        <!-- 6. Morfolojik Özellikler -->
+        <div class="bg-white border border-herbarium-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center gap-2.5 mb-3">
+            <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+              </svg>
+            </div>
+            <h3 class="font-serif text-lg font-bold text-pine-900">6. Morfolojik Özellikler</h3>
+          </div>
+          <p id="detMorfoloji" class="text-sm leading-relaxed text-pine-800/90"></p>
+        </div>
+      </div>
+
+      <!-- 7. Doğrulama / Ayırt Etme İpucu -->
+      <div class="bg-amber-50/90 border border-amber-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+        <h3 class="font-serif text-lg font-bold text-amber-950 mb-2">7. Doğrulama / Ayırt Etme İpucu</h3>
+        <p id="detAyirtEtme" class="text-sm leading-relaxed text-amber-950/90"></p>
+      </div>
+
+      <!-- Taksonomik Hiyerarşi Özeti -->
+      <div class="bg-white border border-herbarium-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+        <h3 class="font-serif text-xl font-bold text-pine-900 mb-4">Taksonomik Hiyerarşi ve Kayıt Özeti</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-sm">
+          <div class="bg-herbarium-50 border border-herbarium-200 rounded-xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-pine-600 font-semibold">Alem</div>
+            <div id="detAlem" class="font-semibold text-pine-900 mt-0.5"></div>
+          </div>
+          <div class="bg-herbarium-50 border border-herbarium-200 rounded-xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-pine-600 font-semibold">Şube</div>
+            <div id="detSube" class="font-semibold text-pine-900 mt-0.5"></div>
+          </div>
+          <div class="bg-herbarium-50 border border-herbarium-200 rounded-xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-pine-600 font-semibold">Sınıf</div>
+            <div id="detSinif" class="font-semibold text-pine-900 mt-0.5"></div>
+          </div>
+          <div class="bg-herbarium-50 border border-herbarium-200 rounded-xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-pine-600 font-semibold">Takım</div>
+            <div id="detTakim" class="font-semibold text-pine-900 mt-0.5"></div>
+          </div>
+          <div class="bg-herbarium-50 border border-herbarium-200 rounded-xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-pine-600 font-semibold">Familya</div>
+            <div id="detFamilya" class="font-semibold text-pine-900 mt-0.5"></div>
+          </div>
+          <div class="bg-herbarium-50 border border-herbarium-200 rounded-xl p-3">
+            <div class="text-[11px] uppercase tracking-wider text-pine-600 font-semibold">Takson Düzeyi</div>
+            <div id="detTaksonDuzeyi" class="font-semibold text-pine-900 mt-0.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Katlanabilir QR Önizleme (QR Üretim Yardımı) -->
+      <details class="bg-herbarium-100/80 border border-herbarium-300 rounded-2xl p-4 text-sm">
+        <summary class="font-semibold text-pine-800 cursor-pointer select-none">
+          Bu Sayfanın QR Önizlemesi ve Doğrudan Bağlantısı
+        </summary>
+        <div class="mt-4 flex flex-col sm:flex-row items-center gap-4 bg-white border border-herbarium-200 rounded-xl p-4">
+          <div id="detailQrBox" class="p-2 bg-white border border-herbarium-200 rounded-lg shrink-0"></div>
+          <div class="space-y-2 text-center sm:text-left flex-1 min-w-0">
+            <p class="text-xs text-pine-700">
+              Fiziksel herbaryum kartına ekleyeceğiniz QR kodu aşağıdaki bağlantıya yönlendirerek doğrudan bu bitkinin detay sayfasını açar:
+            </p>
+            <div id="detailQrUrlText" class="text-xs font-mono bg-herbarium-50 border border-herbarium-200 rounded-lg px-3 py-2 text-pine-900 truncate"></div>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <!-- ALT BİLGİ -->
+  <footer class="bg-herbarium-100 border-t border-herbarium-200 py-5 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-pine-800/80">
+      <p>Dijital Herbaryum Kataloğu &bull; Veriler tarayıcı hafızasında (<code class="bg-herbarium-200/70 px-1 rounded">localStorage</code>) saklanır.</p>
+      <p>Doğrudan bağlantılar: <code class="bg-herbarium-200/70 px-1 rounded">#bitki-1</code> .. <code class="bg-herbarium-200/70 px-1 rounded">#bitki-12</code></p>
+    </div>
+  </footer>
+
+  <!-- TOAST BİLDİRİMİ -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-pine-900 text-herbarium-50 text-sm font-medium shadow-xl border border-pine-700"></div>
+
+  <!-- MODAL: EKLE / DÜZENLE (Taşma Korumalı) -->
+  <div id="editModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 bg-pine-900/65 backdrop-blur-sm overflow-x-hidden">
+    <div class="fade-up bg-herbarium-50 border border-herbarium-300 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
+      <div class="sticky top-0 bg-pine-700 text-herbarium-50 px-5 sm:px-6 py-4 flex items-center justify-between z-10">
+        <h3 id="editModalTitle" class="font-serif text-lg font-bold truncate pr-2">Bitki Kaydını Düzenle</h3>
+        <button id="closeEditBtn" type="button" class="p-1.5 rounded-lg hover:bg-pine-800 transition cursor-pointer shrink-0">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="plantForm" class="p-5 sm:p-6 space-y-5 min-w-0">
+        <input type="hidden" id="formId" />
+
+        <!-- Kimlik & Düzey -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 min-w-0">
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Türkçe Ad *</label>
+            <input id="formTurkceAd" type="text" required class="w-full min-w-0 px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700" />
+          </div>
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Bilimsel Ad *</label>
+            <input id="formBilimselAd" type="text" required class="w-full min-w-0 px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm italic focus:outline-none focus:ring-2 focus:ring-pine-700" />
+          </div>
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Takson / Kayıt Düzeyi</label>
+            <input id="formTaksonDuzeyi" type="text" placeholder="Örn: Tür Düzeyi, Cins Düzeyi..." class="w-full min-w-0 px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700" />
+          </div>
+        </div>
+
+        <!-- Görseller: Canlı Hali & Herbaryum / Preslenmiş Hali -->
+        <div class="bg-pine-50/80 border border-pine-700/15 rounded-xl p-4 space-y-3 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-pine-700">Canlı Hali &amp; Herbaryum / Preslenmiş Hali Görselleri</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
+            <div class="space-y-1.5 min-w-0">
+              <label class="block text-xs font-semibold text-pine-800">Canlı Hali Görsel URL veya Dosya</label>
+              <input id="formCanliUrl" type="text" placeholder="https://... veya dosyadan yükleyin" class="w-full min-w-0 px-3 py-1.5 rounded-lg bg-white border border-herbarium-300 text-xs focus:outline-none focus:ring-2 focus:ring-pine-700" />
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-herbarium-300 text-[11px] font-semibold text-pine-800 hover:bg-herbarium-100 cursor-pointer">
+                <span>Cihazdan Seç</span>
+                <input id="formCanliFile" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+            <div class="space-y-1.5 min-w-0">
+              <label class="block text-xs font-semibold text-pine-800">Herbaryum / Preslenmiş Hali URL veya Dosya</label>
+              <input id="formHerbaryumUrl" type="text" placeholder="https://... veya dosyadan yükleyin" class="w-full min-w-0 px-3 py-1.5 rounded-lg bg-white border border-herbarium-300 text-xs focus:outline-none focus:ring-2 focus:ring-pine-700" />
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-herbarium-300 text-[11px] font-semibold text-pine-800 hover:bg-herbarium-100 cursor-pointer">
+                <span>Cihazdan Seç</span>
+                <input id="formHerbaryumFile" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Taksonomik Sınıflandırma -->
+        <div class="bg-herbarium-100/75 border border-herbarium-200 rounded-xl p-4 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-pine-700 mb-3">Taksonomik Hiyerarşi</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 min-w-0">
+            <div class="min-w-0">
+              <label class="block text-[11px] font-semibold text-pine-800 mb-1">Alem</label>
+              <input id="formAlem" type="text" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-herbarium-300 text-xs focus:outline-none focus:ring-2 focus:ring-pine-700" />
+            </div>
+            <div class="min-w-0">
+              <label class="block text-[11px] font-semibold text-pine-800 mb-1">Şube</label>
+              <input id="formSube" type="text" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-herbarium-300 text-xs focus:outline-none focus:ring-2 focus:ring-pine-700" />
+            </div>
+            <div class="min-w-0">
+              <label class="block text-[11px] font-semibold text-pine-800 mb-1">Sınıf</label>
+              <input id="formSinif" type="text" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-herbarium-300 text-xs focus:outline-none focus:ring-2 focus:ring-pine-700" />
+            </div>
+            <div class="min-w-0">
+              <label class="block text-[11px] font-semibold text-pine-800 mb-1">Takım</label>
+              <input id="formTakim" type="text" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-herbarium-300 text-xs focus:outline-none focus:ring-2 focus:ring-pine-700" />
+            </div>
+            <div class="min-w-0">
+              <label class="block text-[11px] font-semibold text-pine-800 mb-1">Familya</label>
+              <input id="formFamilya" type="text" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-herbarium-300 text-xs focus:outline-none focus:ring-2 focus:ring-pine-700" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 7 Başlık Alanları -->
+        <div class="space-y-4 min-w-0">
+          <div class="text-xs font-bold uppercase tracking-wider text-pine-700">Katalog İçerik Başlıkları</div>
+
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">İklim Değişikliğinden Etkilenme Biçimi</label>
+            <textarea id="formIklimEtkisi" rows="2" class="w-full min-w-0 resize-y px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700"></textarea>
+          </div>
+
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Karşı Karşıya Olduğu Tehditler</label>
+            <textarea id="formTehditler" rows="2" class="w-full min-w-0 resize-y px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700"></textarea>
+          </div>
+
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Habitat Kaybı ve İnsan Faaliyetlerinden Etkilenme Durumu</label>
+            <textarea id="formHabitatDurumu" rows="2" class="w-full min-w-0 resize-y px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700"></textarea>
+          </div>
+
+          <div class="bg-white border border-herbarium-300 rounded-xl p-3.5 space-y-2.5 min-w-0">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+              <div class="min-w-0">
+                <label class="block text-xs font-semibold text-pine-800 mb-1">İnsan Etkisi / Baskı Düzeyi</label>
+                <select id="formBaskiDuzeyi" class="w-full min-w-0 px-3 py-2 rounded-lg bg-herbarium-50 border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700">
+                  <option value="Düşük">Düşük</option>
+                  <option value="Orta">Orta</option>
+                  <option value="Yüksek">Yüksek</option>
+                  <option value="Bilinmiyor">Bilinmiyor</option>
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-xs font-semibold text-pine-800 mb-1">Baskı Düzeyi Değerlendirme Notu</label>
+                <input id="formBaskiAciklama" type="text" class="w-full min-w-0 px-3 py-2 rounded-lg bg-herbarium-50 border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700" />
+              </div>
+            </div>
+          </div>
+
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Ekolojik Değeri ve Önemi</label>
+            <textarea id="formEkolojikDeger" rows="2" class="w-full min-w-0 resize-y px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700"></textarea>
+          </div>
+
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Morfolojik Özellikler</label>
+            <textarea id="formMorfoloji" rows="2" class="w-full min-w-0 resize-y px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700"></textarea>
+          </div>
+
+          <div class="min-w-0">
+            <label class="block text-xs font-semibold text-pine-800 mb-1">Doğrulama / Ayırt Etme İpucu</label>
+            <textarea id="formAyirtEtme" rows="2" class="w-full min-w-0 resize-y px-3 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700"></textarea>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-3 border-t border-herbarium-200">
+          <button id="cancelEditBtn" type="button" class="px-4 py-2 rounded-xl bg-herbarium-200 hover:bg-herbarium-300 text-pine-900 text-sm font-medium transition cursor-pointer">
+            İptal
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-pine-700 hover:bg-pine-800 text-herbarium-50 text-sm font-semibold shadow transition cursor-pointer">
+            Değişiklikleri Kaydet
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ONAY KUTUSU -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-pine-900/65 backdrop-blur-sm">
+    <div class="fade-up bg-herbarium-50 border border-herbarium-300 rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
+      <h4 id="confirmTitle" class="font-serif text-lg font-bold text-pine-900">Emin misiniz?</h4>
+      <p id="confirmMessage" class="text-sm text-pine-700 mt-1.5"></p>
+      <div class="flex items-center justify-center gap-3 mt-5">
+        <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-xl bg-herbarium-200 hover:bg-herbarium-300 text-pine-900 text-sm font-medium transition cursor-pointer">
+          Vazgeç
+        </button>
+        <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-semibold transition cursor-pointer">
+          Onayla
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: YÖNETİCİ GİRİŞİ -->
+  <div id="loginModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-pine-900/65 backdrop-blur-sm">
+    <div class="fade-up bg-herbarium-50 border border-herbarium-300 rounded-2xl shadow-2xl w-full max-w-sm p-6">
+      <h4 class="font-serif text-lg font-bold text-pine-900 text-center">Yönetici Girişi</h4>
+      <p class="text-xs text-pine-700 text-center mt-1">Düzenleme modunu açmak için yönetici şifresini girin.</p>
+      <form id="loginForm" class="mt-4 space-y-3">
+        <input id="adminPasswordInput" type="password" placeholder="Şifre" class="w-full px-3.5 py-2 rounded-xl bg-white border border-herbarium-300 text-sm focus:outline-none focus:ring-2 focus:ring-pine-700" />
+        <div class="flex items-center justify-end gap-2">
+          <button id="loginCancelBtn" type="button" class="px-4 py-2 rounded-xl bg-herbarium-200 hover:bg-herbarium-300 text-pine-900 text-xs font-semibold transition cursor-pointer">
+            İptal
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-pine-700 hover:bg-pine-800 text-herbarium-50 text-xs font-semibold transition cursor-pointer">
+            Giriş Yap
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'dijital_herbaryum_katalogu_v1';
+    const ADMIN_PASSWORD = 'herbaryum2026';
+
+    const DEFAULT_PLANTS = [
+      {
+        id: 1,
+        turkceAd: 'Adi Fındık',
+        bilimselAd: 'Corylus avellana L.',
+        taksonDuzeyi: 'Tür Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Fagales', familya: 'Betulaceae',
+        iklimEtkisi: "İlkbahar geç donları, yüksek yaz sıcaklıkları ve yaz kuraklığı fındığın gelişimini ve meyve verimini etkileyebilir. Özellikle ilkbahar donları çiçeklenme ve döllenme süreçlerinde zarara neden olabilir. Türkiye'de yapılan araştırmalarda ilkbahar donları ve yaz kuraklığının fındık verimini önemli ölçüde düşürebildiği bildirilmiştir.",
+        tehditler: 'Habitat kaybı, arazi kullanımındaki değişiklikler, yaz kuraklığı, geç donlar ve mantar hastalıkları önemli tehditlerdir. Doğu fındık dal kanseri ve külleme gibi hastalıklar da yetiştiricilik açısından önem taşır.',
+        habitatDurumu: 'Ormanlık alanların tarım ve yerleşim alanlarına dönüştürülmesi doğal fındık topluluklarını etkileyebilir. Ticari üretimde sınırlı sayıda çeşidin yaygınlaştırılması doğal genetik çeşitliliğin korunmasını önemli hâle getirir.',
+        baskiDuzeyi: 'Orta',
+        baskiAciklama: 'Orta (Proje değerlendirmesi) — Tarımsal arazi kullanımı, doğal habitat değişiklikleri ve yetiştiricilik faaliyetleri etkili olabilir. Yerel popülasyona ilişkin doğrudan ölçüm bulunmamaktadır.',
+        ekolojikDeger: 'Fındık meyveleri sincaplar, kuşlar ve küçük memeliler için önemli bir besin kaynağıdır. Çalı ve ağaç yapısı yaban hayatına barınma alanı sağlar. Çiçekleri erken dönemde polen kaynağı oluşturur.',
+        morfoloji: 'Yuvarlak veya geniş yumurtamsı yaprak ayası, kalpsi taban, sivri uç, çift dişli kenarlar ve belirgin damar yapısı karakteristiktir. Yaprak yüzeyi genellikle tüylüdür.',
+        ayirtEtme: 'Kalp biçimli yaprak tabanı ve çift dişli kenar yapısı önemli teşhis özellikleridir. Dal üzerindeki fındık meyveleri ve püskül şeklindeki erkek çiçekleri tür teşhisini destekler.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 2,
+        turkceAd: 'Ak Dut / Kara Dut',
+        bilimselAd: 'Morus alba L. / Morus nigra L.',
+        taksonDuzeyi: 'İki Tür Olasılığı',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Rosales', familya: 'Moraceae',
+        iklimEtkisi: 'Ak dut farklı iklim ve toprak koşullarına uyum gösterebilen bir türdür. Kara dutta ise sıcaklık ve yağış değişimleri, özellikle uzun süreli kuraklık, gelişimi ve meyve verimini etkileyebilir. Kara dutun sınırlı genetik çeşitliliği çevresel değişimlere uyum kapasitesi açısından önemlidir.',
+        tehditler: 'Kara dutta düşük genetik çeşitlilik, hastalıklar, böcek zararlıları ve çevresel değişimler önemli tehditlerdir. Ak dut ise doğal yayılış alanı dışında bazı bölgelerde istilacı davranış gösterebilir.',
+        habitatDurumu: 'Kentleşme, yaşlı ağaçların kesilmesi ve eski bahçelerin ortadan kaldırılması dut topluluklarını etkileyebilir. Ak dutun bazı bölgelerde doğal bitki topluluklarıyla rekabete girmesi ve yerli türlerle melezleşmesi de ekolojik açıdan önemlidir.',
+        baskiDuzeyi: 'Orta',
+        baskiAciklama: 'Orta (Proje değerlendirmesi) — Ticari yetiştiricilik, peyzaj uygulamaları ve yaşlı ağaçların kaybı etkili olabilir. Ak dutun istilacı etkisi bölgeye göre değişir.',
+        ekolojikDeger: 'Dut meyveleri çeşitli kuşlar ve küçük memeliler için besin kaynağıdır. Ağaçların geniş taç yapısı gölge ve barınma alanı oluşturur. Ak dut ayrıca ipek böceklerinin temel besin bitkisidir.',
+        morfoloji: 'Yapraklar basit, almaşık dizilişli ve dişli kenarlıdır. Yaprak ayası oval veya kalpsi olabilir. Aynı ağaçta loplu ve lopsuz yapraklar görülebilir.',
+        ayirtEtme: 'Ak dutun yaprakları şekil bakımından oldukça değişkendir. Kara dut yaprakları genellikle daha kalın ve pürüzlüdür. Meyve, yaprak yüzeyi ve dal özellikleri birlikte incelenmelidir; yalnızca meyve rengiyle kesin teşhis yapılmamalıdır.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 3,
+        turkceAd: 'Akdeniz Defnesi / Adi Kurtbağrı',
+        bilimselAd: 'Laurus nobilis L. / Ligustrum vulgare L.',
+        taksonDuzeyi: 'Ayrı Tür Kayıtları Olarak Değerlendirilmeli',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Laurales / Lamiales', familya: 'Lauraceae / Oleaceae',
+        iklimEtkisi: "Defne, Akdeniz iklimine uyumlu bir tür olmakla birlikte uzun süreli kuraklık, aşırı sıcaklık ve yangınlardan etkilenebilir. Kurtbağrında ise sıcaklık ve yağış değişimleri büyüme, çiçeklenme ve meyve oluşumunu etkileyebilir. Kurtbağrı için örneğin bulunduğu bölgeye özgü iklim etkisi verisi bulunmadığından kesin bir etki oranı belirtilemez.",
+        tehditler: 'Defnede yangınlar, habitat kaybı, kuraklık ve aşırı yaprak toplama potansiyel tehditlerdir. Kurtbağrında habitat değişiklikleri, hastalıklar ve bazı yabancı popülasyonlarda kontrolsüz yayılım önemlidir.',
+        habitatDurumu: 'Defne, yaprak ve uçucu yağ üretimi nedeniyle ekonomik amaçlarla toplanır. Doğal maki alanlarının tarım ve yerleşime açılması yaşam alanlarını daraltabilir. Kurtbağrı ise çit ve peyzaj bitkisi olarak yetiştirildiğinden insan eliyle yayılışı değişebilir.',
+        baskiDuzeyi: 'Orta',
+        baskiAciklama: 'Orta (Proje değerlendirmesi) — Defnede ticari toplama ve habitat değişikliği; kurtbağrında peyzaj amaçlı yetiştiricilik ve bölgesel yayılım etkili olabilir. Yerel popülasyon verisi bulunmamaktadır.',
+        ekolojikDeger: 'Defne, Akdeniz maki ekosisteminde barınma ve beslenme alanları oluşturur. Kurtbağrının çiçekleri böcekler için nektar ve polen kaynağıdır. Meyveleri bazı kuşlar tarafından tüketilir ve tohum yayılımına katkı sağlar. Ancak kurtbağrının meyveleri insanlar için zehirlidir.',
+        morfoloji: 'Defne yaprakları basit, almaşık dizilişli, derimsi, tam kenarlı ve aromatiktir. Kurtbağrının yaprakları basit, karşılıklı dizilişli, oval-eliptik ve genellikle tam kenarlıdır.',
+        ayirtEtme: 'Defnede almaşık yaprak dizilişi ve ezildiğinde ortaya çıkan karakteristik aroma ayırt edicidir. Kurtbağrında karşılıklı yaprak dizilişi, beyaz çiçek kümeleri ve koyu renkli meyveler görülür. Kurtbağrı meyveleri kesinlikle tüketilmemelidir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 4,
+        turkceAd: 'Söğüt',
+        bilimselAd: 'Salix sp.',
+        taksonDuzeyi: 'Cins Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Malpighiales', familya: 'Salicaceae',
+        iklimEtkisi: 'Söğütlerin gelişimi su rejimine yakından bağlıdır. Uzun süreli kuraklık, yer altı su seviyesindeki düşüş ve yağış düzenindeki değişimler özellikle akarsu kıyısında yaşayan popülasyonları etkileyebilir.',
+        tehditler: 'Barajlar, akarsu yataklarının düzenlenmesi, taşkınların kontrol altına alınması, su seviyesindeki değişimler ve habitat parçalanması önemli tehditlerdir. Ayrıca istilacı türlerle rekabet doğal yenilenmeyi olumsuz etkileyebilir.',
+        habitatDurumu: 'Akarsu kıyılarının tarım ve yerleşim alanlarına dönüştürülmesi, baraj yapımı ve su çekimi doğal söğüt habitatlarını değiştirebilir. Akarsu ekosisteminin doğal taşkın dinamiğinin bozulması genç söğütlerin gelişimini de etkileyebilir.',
+        baskiDuzeyi: 'Yüksek',
+        baskiAciklama: 'Yüksek (Proje değerlendirmesi) — Akarsu kıyısındaki doğal habitatlar üzerinde baraj, akış düzenlemesi ve arazi kullanım değişiklikleri belirgin baskı oluşturabilir. Bu değerlendirme cinsin bütün türleri için aynı derecede geçerli değildir.',
+        ekolojikDeger: 'Söğütler akarsu kıyısı ekosistemlerinin önemli bileşenleridir. Kökleri kıyı erozyonunu azaltmaya yardımcı olur. Dalları kuşlar ve küçük canlılar için barınma alanı oluşturur. Bazı türlerin erken çiçeklenmesi polinatörler için besin sağlar.',
+        morfoloji: 'Türlere göre değişmekle birlikte çoğunlukla uzun, dar, mızraksı yaprak ayası, sivri uç ve dişli kenarlar görülür. Yaprak alt yüzeyi bazı türlerde gri veya gümüşümsü tüylerle kaplıdır.',
+        ayirtEtme: 'Yaprak şekli, yaprak alt yüzeyindeki tüylenme, tomurcuklar ve çiçek kurulları birlikte değerlendirilmelidir. Salix cinsinde türler arası benzerlik yüksek olduğundan yalnızca yaprakla kesin teşhis yapılması uygun değildir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 5,
+        turkceAd: 'Yabani Gül',
+        bilimselAd: 'Rosa sp.',
+        taksonDuzeyi: 'Cins Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Rosales', familya: 'Rosaceae',
+        iklimEtkisi: 'Sıcaklık artışları ve yağış rejimindeki değişiklikler yabani güllerin çiçeklenme dönemini, meyve oluşumunu ve büyümesini etkileyebilir. Uzun süreli kuraklık, özellikle genç bitkilerin gelişimini sınırlandırabilir. Ancak etkilerin derecesi türe ve yetişme ortamına göre değişir.',
+        tehditler: 'Yaprak bitleri, akarlar, mantar hastalıkları, habitat kaybı ve doğal çalılıkların tahrip edilmesi potansiyel tehditlerdir. Tarımsal ilaç kullanımı da polinatörler üzerinde baskı oluşturabilir.',
+        habitatDurumu: 'Doğal çalılıkların tarım ve yerleşim alanlarına dönüştürülmesi yabani gül popülasyonlarını etkileyebilir. Yol yapımı, bitki örtüsünün temizlenmesi ve yoğun tarımsal faaliyetler doğal yaşam alanlarını parçalayabilir.',
+        baskiDuzeyi: 'Orta',
+        baskiAciklama: 'Orta (Proje değerlendirmesi) — Habitat değişiklikleri ve tarımsal faaliyetler potansiyel baskı oluşturur. Yerel popülasyona ait doğrudan ölçüm bulunmamaktadır.',
+        ekolojikDeger: 'Gül çiçekleri arılar, sinekler ve kelebekler gibi çeşitli böcekler tarafından ziyaret edilir. Kuşburnu meyveleri kuşlar ve memeliler için besin kaynağıdır. Dikenli çalı yapısı küçük hayvanlara korunma ve barınma alanı sağlar.',
+        morfoloji: 'Yapraklar genellikle tüysü bileşik yapıdadır. Yaprakçıklar oval veya eliptik şekilli, kenarları dişlidir. Dallar üzerinde dikenler bulunabilir.',
+        ayirtEtme: 'Bileşik yaprak düzeni, dişli yaprakçık kenarları ve dikenli dallar yabani güller için önemli özelliklerdir. Rosa canina gibi türlerde kırmızı kuşburnu meyveleri teşhise yardımcı olur. Tür düzeyinde teşhis için çiçek, çanak yaprak ve meyve özellikleri de incelenmelidir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 6,
+        turkceAd: 'Kızılağaç',
+        bilimselAd: 'Alnus sp.',
+        taksonDuzeyi: 'Cins Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Fagales', familya: 'Betulaceae',
+        iklimEtkisi: 'Kızılağaçların özellikle nemli topraklara ve su kaynaklarına bağlı türleri, uzun süreli kuraklık ve yer altı su seviyesindeki düşüşlerden etkilenebilir. Sıcaklık ve yağış değişimleri uygun yetişme alanlarının dağılımını değiştirebilir.',
+        tehditler: 'Sulak alanların tarım alanlarına dönüştürülmesi, su rejiminin değiştirilmesi, habitat parçalanması ve Phytophthora alni gibi patojenlerin neden olduğu hastalıklar önemli tehditler arasındadır.',
+        habitatDurumu: 'Akarsu kıyılarının yapılaşmaya açılması, sulak alanların kurutulması ve tarımsal arazi kullanımının genişlemesi doğal kızılağaç topluluklarını etkileyebilir. Bu değişiklikler türün genetik çeşitliliğini de azaltabilir.',
+        baskiDuzeyi: 'Yüksek',
+        baskiAciklama: 'Yüksek (Proje değerlendirmesi) — Özellikle sulak alan ve akarsu kıyısı habitatlarında arazi dönüşümü ve su rejiminin değiştirilmesi belirgin baskı oluşturabilir.',
+        ekolojikDeger: 'Kızılağaçların köklerinde yaşayan Frankia bakterileriyle kurduğu ortaklık, atmosferik azotun biyolojik olarak bağlanmasını sağlar. Böylece toprağın azot döngüsüne katkıda bulunur. Kökleri kıyı erozyonunun azaltılmasına yardımcı olur.',
+        morfoloji: 'Yapraklar basit ve almaşık dizilişlidir. Yuvarlak veya ters yumurtamsı yaprak ayası, dişli kenarlar ve çoğu zaman küt ya da hafif girintili uç karakteristiktir. Dişi çiçek kurulları zamanla küçük odunsu kozalaklara dönüşür.',
+        ayirtEtme: 'Yaprak ucunun sivri olmaması ve dallar üzerinde kalan küçük kozalak benzeri meyve yapıları önemli ipuçlarıdır. Ancak Alnus cinsinde tür teşhisi için yaprak, tomurcuk, kabuk ve meyve özellikleri birlikte değerlendirilmelidir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 7,
+        turkceAd: 'Kavak',
+        bilimselAd: 'Populus sp.',
+        taksonDuzeyi: 'Cins Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Malpighiales', familya: 'Salicaceae',
+        iklimEtkisi: 'Kavakların özellikle akarsu kıyılarında yaşayan türleri su rejimine bağlıdır. Kuraklık, yer altı su seviyesinin düşmesi ve taşkın düzeninin değişmesi doğal yenilenme süreçlerini etkileyebilir.',
+        tehditler: 'Akarsu yataklarının düzenlenmesi, barajlar, sulak alanların kurutulması, tarımsal alanların genişlemesi ve doğal popülasyonların ticari melez kavaklarla değiştirilmesi önemli tehditlerdir.',
+        habitatDurumu: 'Doğal taşkın ovalarının tarıma açılması ve akarsu kıyılarının yapılaşması kavakların yaşam alanlarını daraltır. Özellikle Karakavak (Populus nigra) popülasyonlarında doğal akarsu dinamiğinin bozulması yenilenmeyi sınırlandırabilir.',
+        baskiDuzeyi: 'Yüksek',
+        baskiAciklama: 'Yüksek (Proje değerlendirmesi) — Doğal akarsu ormanlarının kaybı, su rejiminin düzenlenmesi ve ticari kavak plantasyonlarının doğal popülasyonların yerini alması önemli baskılardır.',
+        ekolojikDeger: 'Kavaklar akarsu kıyısı ormanlarının önemli bileşenleridir. Özellikle Karakavak, birçok hayvan ve böcek türü için yaşam alanı oluşturur. Kök sistemi kıyıların dengelenmesine ve erozyonun azaltılmasına katkı sağlar.',
+        morfoloji: 'Yapraklar basit ve almaşık dizilişlidir. Türlere göre üçgenimsi, yumurtamsı veya dairesel şekilli olabilir. Yaprak sapı genellikle belirgin ve bazı türlerde yassılaşmıştır.',
+        ayirtEtme: 'Yaprak sapının uzunluğu ve şekli, yaprak ayasının biçimi, tomurcuklar ve kabuk özellikleri birlikte incelenmelidir. Populus cinsinde türler ve melezler arasında benzerlik bulunur; yalnızca yaprakla kesin teşhis yapılmamalıdır.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 8,
+        turkceAd: 'Dişbudak Yapraklı Akçaağaç',
+        bilimselAd: 'Acer negundo L.',
+        taksonDuzeyi: 'Tür Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Sapindales', familya: 'Sapindaceae',
+        iklimEtkisi: 'Dişbudak yapraklı akçaağaç farklı çevresel koşullara uyum gösterebilen bir türdür. Sıcaklık ve yağış değişimlerine karşı toleransı yayılışını etkileyebilir. Bununla birlikte iklim değişikliğinin tür üzerindeki etkileri, bulunduğu bölgenin su ve toprak koşullarına bağlıdır.',
+        tehditler: 'Doğal yayılış alanında hastalıklar ve habitat değişiklikleri etkili olabilir. Doğal yayılış alanı dışındaki bölgelerde ise istilacı yayılımı, yerli bitkilerle rekabete ve doğal bitki topluluklarının yapısının değişmesine neden olabilir.',
+        habitatDurumu: "Park ve bahçelerde süs ağacı olarak yetiştirilmesi ve yol kenarlarına dikilmesi yayılışını artırabilir. Tohumlarının çevreye taşınmasıyla doğal bitki topluluklarına yerleşebilir. Özellikle akarsu kıyılarında yoğunlaşması yerli türler üzerinde rekabet baskısı oluşturabilir.",
+        baskiDuzeyi: 'Orta',
+        baskiAciklama: "Orta — Ön değerlendirme (Proje değerlendirmesi) — Süs bitkisi olarak yetiştirilmesi ve bazı bölgelerde istilacı yayılım göstermesi insan faaliyetleriyle ilişkilidir. Türkiye'deki yerel popülasyonların etkisi için doğrudan bilimsel değerlendirme ayrıca incelenmelidir.",
+        ekolojikDeger: 'Doğal yayılış alanında bazı canlılar için besin ve barınma kaynağıdır. Ancak yabancı olduğu bölgelerde yoğun yayılım göstermesi yerli bitki çeşitliliğini olumsuz etkileyebilir.',
+        morfoloji: 'Yapraklar karşılıklı dizilişli ve tüysü bileşik yapıdadır. Genellikle 3–7 yaprakçık bulunur. Yaprakçık kenarları düzensiz dişli veya hafif loplu olabilir.',
+        ayirtEtme: 'Akçaağaç cinsinde tüysü bileşik yaprak taşımasıyla kolayca ayırt edilir. Aynı yaprak sapı üzerinde birden fazla yaprakçığın bulunması en belirgin özelliğidir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 9,
+        turkceAd: 'Kırmızı Yapraklı Süs Eriği',
+        bilimselAd: "Prunus cerasifera 'Nigra'",
+        taksonDuzeyi: 'Kültivar Doğrulaması Gerekir',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Rosales', familya: 'Rosaceae',
+        iklimEtkisi: 'Süs eriği farklı toprak ve iklim koşullarına uyum sağlayabilen bir ağaçtır. Bununla birlikte aşırı sıcaklıklar, uzun süreli kuraklık ve ilkbahar donları çiçeklenme ve gelişim süreçlerini etkileyebilir. Erken ilkbaharda çiçek açması nedeniyle çiçeklenme dönemindeki don olayları önemlidir.',
+        tehditler: 'Yaprak bitleri, tırtıllar, yaprak madencisi böcekler, şeftali yaprak kıvırcıklığı ve bakteriyel kanser gibi hastalıklar yetiştiricilikte karşılaşılabilecek sorunlardır.',
+        habitatDurumu: "'Nigra' kültivarı esas olarak süs bitkisi olarak yetiştirilir. Kentleşme ve yeşil alanların azalması yetiştirildiği alanları etkileyebilir. Doğal popülasyonlar üzerindeki etkisi, kültivarın yapay yetiştiricilik geçmişi nedeniyle yabani türlerle aynı şekilde değerlendirilmemelidir.",
+        baskiDuzeyi: 'Düşük',
+        baskiAciklama: 'Düşük (Proje değerlendirmesi) — Peyzaj amaçlı yetiştiriciliği yaygındır. Doğal popülasyon baskısı yerine insan tarafından oluşturulan yetiştirme alanlarının devamlılığı değerlendirilmelidir.',
+        ekolojikDeger: 'Erken ilkbaharda açan çiçekleri arılar ve diğer polinatörler için besin kaynağı oluşturabilir. Meyve oluşan bireyler kuşlar ve diğer hayvanlar için besin sağlayabilir.',
+        morfoloji: 'Yapraklar basit, almaşık dizilişli, oval veya eliptik şekilli ve ince dişli kenarlıdır. Genç yapraklar kırmızı, olgun yapraklar koyu mor veya bordo renktedir. Çiçekleri genellikle açık pembe renklidir.',
+        ayirtEtme: 'Koyu mor yaprak rengi, ince dişli yaprak kenarları ve ilkbaharda yapraklanmadan önce veya yapraklanmayla eş zamanlı açan pembe çiçekleri ayırt edicidir. Nigra bir kültivardır; bu nedenle tür ve kültivar adını birlikte kullanmak gerekir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 10,
+        turkceAd: 'Duman Ağacı',
+        bilimselAd: 'Cotinus coggygria Scop.',
+        taksonDuzeyi: 'Tür Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Sapindales', familya: 'Anacardiaceae',
+        iklimEtkisi: 'Duman ağacı kuraklığa dayanıklılık gösterebilen bir türdür. Bununla birlikte uzun süreli aşırı sıcaklıklar ve su yetersizliği büyümesini etkileyebilir. Mevsimsel sıcaklık değişimleri sonbahar yaprak renklenmesini de değiştirebilir.',
+        tehditler: "Doğal çalılık alanların tahrip edilmesi, habitat parçalanması, yangınlar ve arazi kullanım değişiklikleri potansiyel tehditlerdir. Türün Türkiye'deki yerel popülasyonları için bu tehditlerin büyüklüğüne ilişkin ayrıca araştırma gereklidir.",
+        habitatDurumu: 'Doğal yetişme alanlarının tarım ve yerleşim alanlarına dönüştürülmesi popülasyonları etkileyebilir. Park ve bahçelerde süs bitkisi olarak yetiştirilmesi de insan faaliyetleriyle ilişkili yayılışını artırır.',
+        baskiDuzeyi: 'Bilinmiyor',
+        baskiAciklama: "Bilinmiyor (Proje değerlendirmesi) — Türün doğal yayılış alanlarında insan faaliyetlerinin yerel popülasyonlar üzerindeki etkisini gösteren yeterli veri doğrulanmamıştır. Süs bitkisi olarak yetiştirilmesi ise yaygın bir kullanım biçimidir.",
+        ekolojikDeger: 'Çiçekleri çeşitli böcekler tarafından ziyaret edilebilir. Çalı formu küçük canlılara barınma alanı oluşturur. Doğal çalılık ekosistemlerinde bitki çeşitliliğine katkı sağlar.',
+        morfoloji: 'Yapraklar basit, almaşık dizilişli, geniş oval veya yumurtamsı şekillidir. Yaprak kenarları genellikle tamdır. Çiçeklenme sonrasında gelişen tüylü çiçek sapları pembe-mor tonlarda dumanı andıran bir görünüm oluşturur.',
+        ayirtEtme: 'Oval yaprakları, odunsu çalı formu ve çiçeklenme sonrasında oluşan tüylü çiçek kurulları türün belirgin özellikleridir. Sonbaharda sarı, turuncu ve kırmızı tonlarında yaprak renklenmesi görülebilir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 11,
+        turkceAd: 'Adi Kurtbağrı',
+        bilimselAd: 'Ligustrum vulgare L.',
+        taksonDuzeyi: 'Tür Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Lamiales', familya: 'Oleaceae',
+        iklimEtkisi: 'Sıcaklık ve yağış düzenindeki değişimler kurtbağrının büyüme, çiçeklenme ve meyve oluşumunu etkileyebilir. Ancak türün yerel iklim değişikliğine verdiği tepkinin büyüklüğü hakkında örneğe özgü veri bulunmadığından kesin bir etki oranı belirtilemez.',
+        tehditler: 'Habitat kaybı, arazi kullanım değişiklikleri ve bazı bölgelerde yabancı kurtbağrı popülasyonlarının kontrolsüz yayılması önemlidir. Bitkinin yaprak ve meyveleri insanlar ve bazı hayvanlar için toksik bileşikler içerir.',
+        habitatDurumu: 'Çit ve peyzaj bitkisi olarak yetiştirilmesi insan faaliyetlerinin tür üzerindeki başlıca etkilerindendir. Doğal çalılıkların ortadan kaldırılması ve arazi kullanım değişiklikleri yerel popülasyonları etkileyebilir. Bazı ülkelerde doğal bitki topluluklarıyla rekabet eden yabancı popülasyonlar oluşturabilir.',
+        baskiDuzeyi: 'Orta',
+        baskiAciklama: "Orta (Proje değerlendirmesi) — Peyzaj amaçlı yetiştiricilik ve bazı bölgelerde yabancı popülasyonların yayılması etkili olabilir. Türkiye'deki örneğin yerel koşulları ayrıca değerlendirilmelidir.",
+        ekolojikDeger: 'Beyaz çiçekleri böcekler için nektar ve polen kaynağıdır. Meyveleri bazı kuşlar tarafından tüketilerek tohumların yayılmasına katkı sağlar. Sık dallı yapısı küçük canlılar için barınma alanı oluşturur.',
+        morfoloji: 'Yapraklar basit, karşılıklı dizilişli, oval veya eliptik şekilli ve genellikle tam kenarlıdır. Çiçekleri küçük, beyaz ve salkım şeklindedir. Meyveleri olgunlaştığında koyu mor-siyah renk alır.',
+        ayirtEtme: 'Karşılıklı yaprak dizilişi, beyaz çiçek kümeleri ve siyah meyveler ayırt edici özellikleridir. Defneden farklı olarak yaprakları genellikle daha incedir ve aromatik defne kokusuna sahip değildir. Meyveleri yenmemelidir; insanlar için zehirlenmeye neden olabilir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      },
+      {
+        id: 12,
+        turkceAd: 'Erguvan',
+        bilimselAd: 'Cercis siliquastrum L.',
+        taksonDuzeyi: 'Tür Düzeyi',
+        alem: 'Plantae', sube: 'Tracheophyta', sinif: 'Magnoliopsida', takim: 'Fabales', familya: 'Fabaceae',
+        iklimEtkisi: "Sıcaklık artışları ve uzun süreli kuraklık bitkinin büyümesini ve genç bireylerin gelişimini etkileyebilir. İlkbahar sıcaklıklarındaki değişimler çiçeklenme zamanını değiştirebilir. Bununla birlikte türün Türkiye'deki yerel popülasyonları üzerindeki iklim etkisinin büyüklüğüne ilişkin doğrudan veri doğrulanmamıştır.",
+        tehditler: 'Doğal yetişme alanlarının kaybı, habitat parçalanması, yangınlar ve uzun süreli su yetersizliği potansiyel tehditlerdir. Yerel popülasyonlar üzerindeki tehdit düzeyi için bölgesel araştırma gereklidir.',
+        habitatDurumu: 'Doğal çalılık ve orman kenarı habitatlarının yapılaşma ve tarım faaliyetleri nedeniyle değişmesi erguvan topluluklarını etkileyebilir. Park ve bahçelerde süs ağacı olarak yetiştirilmesi ise doğal yayılış alanı dışındaki varlığını artırır.',
+        baskiDuzeyi: 'Bilinmiyor',
+        baskiAciklama: 'Bilinmiyor (Proje değerlendirmesi) — Türün doğal popülasyonları üzerindeki yerel insan baskısını ölçen yeterli veri doğrulanmamıştır. Peyzaj amaçlı yetiştiriciliği yaygındır.',
+        ekolojikDeger: 'İlkbaharda açan pembe-mor çiçekleri arılar ve diğer polinatörler için besin kaynağıdır. Baklagiller familyasının bir üyesidir. Doğal çalılık ve orman kenarı ekosistemlerinde bitki çeşitliliğine katkı sağlar.',
+        morfoloji: 'Yapraklar basit, almaşık dizilişli, yuvarlak veya böbreksi şekilli ve belirgin kalpsi tabanlıdır. Yaprak damarları tabandan yelpaze biçiminde yayılır. Pembe-mor çiçekleri doğrudan gövde ve yaşlı dallar üzerinde gelişebilir.',
+        ayirtEtme: 'Kalp biçimli yaprakları, tabandan yayılan belirgin damarları ve gövde üzerinde açan pembe-mor çiçekleri en ayırt edici özellikleridir. Meyveleri yassı bakla şeklindedir.',
+        canliGorsel: '',
+        herbaryumGorsel: ''
+      }
+    ];
+
+    let plants = loadPlants();
+    let isAdmin = false;
+    let activeLevel = 'all';
+    let currentDetailId = null;
+    let confirmAction = null;
+
+    function loadPlants() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_PLANTS));
+    }
+
+    function savePlants() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(plants));
+      } catch (e) {
+        showToast('Tarayıcı depolama alanı dolu olabilir.');
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function escapeHtml(value) {
+      const div = document.createElement('div');
+      div.textContent = value == null ? '' : String(value);
+      return div.innerHTML;
+    }
+
+    function getLevelMeta(level) {
+      if (level === 'Düşük') {
+        return { label: 'Düşük', steps: 1, bar: 'bg-emerald-600', badge: 'bg-emerald-100 text-emerald-800 border border-emerald-200' };
+      }
+      if (level === 'Orta') {
+        return { label: 'Orta', steps: 2, bar: 'bg-amber-500', badge: 'bg-amber-100 text-amber-900 border border-amber-200' };
+      }
+      if (level === 'Yüksek') {
+        return { label: 'Yüksek', steps: 3, bar: 'bg-rose-600', badge: 'bg-rose-100 text-rose-800 border border-rose-200' };
+      }
+      return { label: 'Bilinmiyor', steps: 0, bar: 'bg-slate-400', badge: 'bg-slate-100 text-slate-700 border border-slate-200' };
+    }
+
+    function getPlantUrl(id) {
+      return `${window.location.href.split('#')[0]}#bitki-${id}`;
+    }
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Bağlantı kopyalandı!');
+      } catch (e) {
+        showToast('Kopyalanamadı.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =====================================================
+    // KATALOG LİSTESİ
+    // =====================================================
+    function renderList() {
+      const grid = document.getElementById('plantsGrid');
+      const empty = document.getElementById('emptyState');
+      const query = document.getElementById('searchInput').value.toLowerCase().trim();
+      document.getElementById('totalCountBadge').textContent = plants.length;
+
+      const filtered = plants.filter(p => {
+        const matchLevel = activeLevel === 'all' || (p.baskiDuzeyi || 'Bilinmiyor') === activeLevel;
+        const hay = [
+          p.turkceAd, p.bilimselAd, p.familya, p.takim,
+          p.morfoloji, p.iklimEtkisi, p.ekolojikDeger
+        ].join(' ').toLowerCase();
+        const matchQuery = !query || hay.includes(query);
+        return matchLevel && matchQuery;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      grid.innerHTML = filtered.map(p => {
+        const meta = getLevelMeta(p.baskiDuzeyi);
+        return `
+          <article class="specimen-card bg-white border border-herbarium-200 rounded-2xl p-5 flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-pine-100 text-pine-800 border border-pine-700/10">
+                  #${p.id}
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${meta.badge}">
+                  Baskı: ${escapeHtml(meta.label)}
+                </span>
+              </div>
+
+              <h3 class="font-serif text-xl font-bold text-pine-900 leading-snug cursor-pointer hover:text-pine-600 transition" onclick="openDetail(${p.id})">
+                ${escapeHtml(p.turkceAd)}
+              </h3>
+              <p class="text-xs italic text-pine-700 mt-0.5">${escapeHtml(p.bilimselAd)}</p>
+              <p class="text-xs text-pine-800/80 mt-3 line-clamp-2 leading-relaxed">
+                ${escapeHtml(p.morfoloji)}
+              </p>
+
+              <div class="mt-4 pt-3 border-t border-herbarium-100">
+                <div class="grid grid-cols-3 gap-1">
+                  <div class="h-1.5 rounded-full ${meta.steps >= 1 ? meta.bar : 'bg-herbarium-200'}"></div>
+                  <div class="h-1.5 rounded-full ${meta.steps >= 2 ? meta.bar : 'bg-herbarium-200'}"></div>
+                  <div class="h-1.5 rounded-full ${meta.steps >= 3 ? meta.bar : 'bg-herbarium-200'}"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-5 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="openDetail(${p.id})" class="px-3.5 py-1.5 rounded-xl bg-pine-700 hover:bg-pine-800 text-herbarium-50 text-xs font-semibold transition cursor-pointer">
+                  Detayları Gör
+                </button>
+                <button type="button" onclick="copyTextToClipboard(getPlantUrl(${p.id}))" class="px-3 py-1.5 rounded-xl bg-herbarium-100 hover:bg-herbarium-200 border border-herbarium-300 text-pine-900 text-xs font-semibold transition cursor-pointer">
+                  Bağlantıyı Kopyala
+                </button>
+              </div>
+              ${isAdmin ? `
+                <button type="button" onclick="openEditModal(${p.id})" class="px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-semibold transition cursor-pointer">
+                  Düzenle
+                </button>
+              ` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // =====================================================
+    // DETAY SAYFASI
+    // =====================================================
+    function openDetail(id, pushHash = true) {
+      const p = plants.find(x => x.id === id);
+      if (!p) {
+        showList(false);
+        return;
+      }
+      currentDetailId = id;
+
+      document.getElementById('detIdBadge').textContent = `Kayıt #${p.id}`;
+      document.getElementById('detNoteTagBadge').textContent = p.taksonDuzeyi || 'Tür Düzeyi';
+      document.getElementById('detFamilyBadge').textContent = p.familya || '—';
+      document.getElementById('detTurkceAd').textContent = p.turkceAd;
+      document.getElementById('detBilimselAd').textContent = p.bilimselAd;
+
+      // Canlı ve Herbaryum görselleri
+      const canliImg = document.getElementById('detCanliImg');
+      const canliPh = document.getElementById('detCanliPlaceholder');
+      if (p.canliGorsel) {
+        canliImg.src = p.canliGorsel;
+        canliImg.classList.remove('hidden');
+        canliPh.classList.add('hidden');
+      } else {
+        canliImg.src = '';
+        canliImg.classList.add('hidden');
+        canliPh.classList.remove('hidden');
+      }
+
+      const herbImg = document.getElementById('detHerbaryumImg');
+      const herbPh = document.getElementById('detHerbaryumPlaceholder');
+      if (p.herbaryumGorsel) {
+        herbImg.src = p.herbaryumGorsel;
+        herbImg.classList.remove('hidden');
+        herbPh.classList.add('hidden');
+      } else {
+        herbImg.src = '';
+        herbImg.classList.add('hidden');
+        herbPh.classList.remove('hidden');
+      }
+
+      document.getElementById('detIklimEtkisi').textContent = p.iklimEtkisi || '—';
+      document.getElementById('detTehditler').textContent = p.tehditler || '—';
+      document.getElementById('detHabitat').textContent = p.habitatDurumu || '—';
+
+      const meta = getLevelMeta(p.baskiDuzeyi);
+      const badge = document.getElementById('detBaskiBadge');
+      badge.textContent = meta.label;
+      badge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 ${meta.badge}`;
+      document.getElementById('detBaskiAciklama').textContent = p.baskiAciklama || meta.label;
+      document.getElementById('detBaskiDuzeyText').textContent = meta.label;
+      document.getElementById('detLvl1').className = `h-2 rounded-full transition-colors ${meta.steps >= 1 ? meta.bar : 'bg-herbarium-200'}`;
+      document.getElementById('detLvl2').className = `h-2 rounded-full transition-colors ${meta.steps >= 2 ? meta.bar : 'bg-herbarium-200'}`;
+      document.getElementById('detLvl3').className = `h-2 rounded-full transition-colors ${meta.steps >= 3 ? meta.bar : 'bg-herbarium-200'}`;
+
+      document.getElementById('detEkolojik').textContent = p.ekolojikDeger || '—';
+      document.getElementById('detMorfoloji').textContent = p.morfoloji || '—';
+      document.getElementById('detAyirtEtme').textContent = p.ayirtEtme || '—';
+
+      document.getElementById('detAlem').textContent = p.alem || '—';
+      document.getElementById('detSube').textContent = p.sube || '—';
+      document.getElementById('detSinif').textContent = p.sinif || '—';
+      document.getElementById('detTakim').textContent = p.takim || '—';
+      document.getElementById('detFamilya').textContent = p.familya || '—';
+      document.getElementById('detTaksonDuzeyi').textContent = p.taksonDuzeyi || '—';
+
+      document.getElementById('detailEditBtn').classList.toggle('hidden', !isAdmin);
+      document.getElementById('detailDeleteBtn').classList.toggle('hidden', !isAdmin);
+
+      // QR önizleme
+      const url = getPlantUrl(p.id);
+      document.getElementById('detailQrUrlText').textContent = url;
+      const qrBox = document.getElementById('detailQrBox');
+      qrBox.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(qrBox, {
+          text: url,
+          width: 96,
+          height: 96,
+          colorDark: '#1d4d3c',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      }
+
+      document.getElementById('listView').classList.add('hidden');
+      document.getElementById('detailView').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (pushHash) {
+        try {
+          window.location.hash = `bitki-${id}`;
+        } catch (e) {}
+      }
+    }
+
+    function showList(clearHash = true) {
+      currentDetailId = null;
+      document.getElementById('detailView').classList.add('hidden');
+      document.getElementById('listView').classList.remove('hidden');
+      renderList();
+      if (clearHash && window.location.hash) {
+        try {
+          if (window.location.protocol !== 'blob:') {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          } else {
+            window.location.hash = '';
+          }
+        } catch (e) {}
+      }
+    }
+
+    function handleHash() {
+      const match = window.location.hash.match(/^#bitki-(\d+)$/);
+      if (match) openDetail(parseInt(match[1], 10), false);
+      else showList(false);
+    }
+
+    // =====================================================
+    // YÖNETİCİ MODU & GÖRSEL YÜKLEME
+    // =====================================================
+    function setAdminState(state) {
+      isAdmin = state;
+      const btn = document.getElementById('toggleAdminBtn');
+      const dot = document.getElementById('adminDot');
+      const lbl = document.getElementById('adminLabel');
+      const toolbar = document.getElementById('adminToolbar');
+      const banner = document.getElementById('adminBanner');
+
+      if (isAdmin) {
+        btn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer bg-amber-100 border-amber-300 text-amber-950';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-600';
+        lbl.textContent = 'Yönetici Modu (Çıkış)';
+        toolbar.classList.remove('hidden');
+        toolbar.classList.add('flex');
+        banner.classList.remove('hidden');
+      } else {
+        btn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer bg-pine-800 border-pine-600 text-herbarium-100 hover:bg-pine-900';
+        dot.className = 'w-2 h-2 rounded-full bg-herbarium-300';
+        lbl.textContent = 'Yönetici Girişi';
+        toolbar.classList.add('hidden');
+        toolbar.classList.remove('flex');
+        banner.classList.add('hidden');
+      }
+
+      if (currentDetailId !== null) {
+        document.getElementById('detailEditBtn').classList.toggle('hidden', !isAdmin);
+        document.getElementById('detailDeleteBtn').classList.toggle('hidden', !isAdmin);
+      } else {
+        renderList();
+      }
+    }
+
+    function toggleAdmin() {
+      if (isAdmin) {
+        setAdminState(false);
+        showToast('Ziyaretçi görünümüne geçildi.');
+      } else {
+        const modal = document.getElementById('loginModal');
+        document.getElementById('adminPasswordInput').value = '';
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        setTimeout(() => document.getElementById('adminPasswordInput').focus(), 50);
+      }
+    }
+
+    function closeLoginModal() {
+      const modal = document.getElementById('loginModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleImageFileSelect(file, targetInputId) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 800;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          document.getElementById(targetInputId).value = canvas.toDataURL('image/jpeg', 0.78);
+          showToast('Görsel hazırlandı. Kaydetmeyi unutmayın.');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // =====================================================
+    // EKLE / DÜZENLE FORMU
+    // =====================================================
+    function openEditModal(id = null) {
+      const title = document.getElementById('editModalTitle');
+      if (id === null) {
+        title.textContent = 'Yeni Bitki Kaydı Ekle';
+        document.getElementById('formId').value = '';
+        document.getElementById('formTurkceAd').value = '';
+        document.getElementById('formBilimselAd').value = '';
+        document.getElementById('formTaksonDuzeyi').value = 'Tür Düzeyi';
+        document.getElementById('formAlem').value = 'Plantae';
+        document.getElementById('formSube').value = 'Tracheophyta';
+        document.getElementById('formSinif').value = 'Magnoliopsida';
+        document.getElementById('formTakim').value = '';
+        document.getElementById('formFamilya').value = '';
+        document.getElementById('formIklimEtkisi').value = '';
+        document.getElementById('formTehditler').value = '';
+        document.getElementById('formHabitatDurumu').value = '';
+        document.getElementById('formBaskiDuzeyi').value = 'Orta';
+        document.getElementById('formBaskiAciklama').value = '';
+        document.getElementById('formEkolojikDeger').value = '';
+        document.getElementById('formMorfoloji').value = '';
+        document.getElementById('formAyirtEtme').value = '';
+        document.getElementById('formCanliUrl').value = '';
+        document.getElementById('formHerbaryumUrl').value = '';
+      } else {
+        const p = plants.find(x => x.id === id);
+        if (!p) return;
+        title.textContent = `#${p.id} ${p.turkceAd} — Düzenle`;
+        document.getElementById('formId').value = p.id;
+        document.getElementById('formTurkceAd').value = p.turkceAd || '';
+        document.getElementById('formBilimselAd').value = p.bilimselAd || '';
+        document.getElementById('formTaksonDuzeyi').value = p.taksonDuzeyi || '';
+        document.getElementById('formAlem').value = p.alem || '';
+        document.getElementById('formSube').value = p.sube || '';
+        document.getElementById('formSinif').value = p.sinif || '';
+        document.getElementById('formTakim').value = p.takim || '';
+        document.getElementById('formFamilya').value = p.familya || '';
+        document.getElementById('formIklimEtkisi').value = p.iklimEtkisi || '';
+        document.getElementById('formTehditler').value = p.tehditler || '';
+        document.getElementById('formHabitatDurumu').value = p.habitatDurumu || '';
+        document.getElementById('formBaskiDuzeyi').value = p.baskiDuzeyi || 'Bilinmiyor';
+        document.getElementById('formBaskiAciklama').value = p.baskiAciklama || '';
+        document.getElementById('formEkolojikDeger').value = p.ekolojikDeger || '';
+        document.getElementById('formMorfoloji').value = p.morfoloji || '';
+        document.getElementById('formAyirtEtme').value = p.ayirtEtme || '';
+        document.getElementById('formCanliUrl').value = p.canliGorsel || '';
+        document.getElementById('formHerbaryumUrl').value = p.herbaryumGorsel || '';
+      }
+
+      const modal = document.getElementById('editModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('editModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveForm(e) {
+      e.preventDefault();
+      const idVal = document.getElementById('formId').value;
+      const payload = {
+        turkceAd: document.getElementById('formTurkceAd').value.trim(),
+        bilimselAd: document.getElementById('formBilimselAd').value.trim(),
+        taksonDuzeyi: document.getElementById('formTaksonDuzeyi').value.trim(),
+        alem: document.getElementById('formAlem').value.trim(),
+        sube: document.getElementById('formSube').value.trim(),
+        sinif: document.getElementById('formSinif').value.trim(),
+        takim: document.getElementById('formTakim').value.trim(),
+        familya: document.getElementById('formFamilya').value.trim(),
+        iklimEtkisi: document.getElementById('formIklimEtkisi').value.trim(),
+        tehditler: document.getElementById('formTehditler').value.trim(),
+        habitatDurumu: document.getElementById('formHabitatDurumu').value.trim(),
+        baskiDuzeyi: document.getElementById('formBaskiDuzeyi').value,
+        baskiAciklama: document.getElementById('formBaskiAciklama').value.trim(),
+        ekolojikDeger: document.getElementById('formEkolojikDeger').value.trim(),
+        morfoloji: document.getElementById('formMorfoloji').value.trim(),
+        ayirtEtme: document.getElementById('formAyirtEtme').value.trim(),
+        canliGorsel: document.getElementById('formCanliUrl').value.trim(),
+        herbaryumGorsel: document.getElementById('formHerbaryumUrl').value.trim()
+      };
+
+      if (idVal) {
+        const idx = plants.findIndex(x => x.id === parseInt(idVal, 10));
+        if (idx !== -1) {
+          plants[idx] = { ...plants[idx], ...payload };
+          savePlants();
+          showToast(`#${idVal} ${payload.turkceAd} güncellendi.`);
+          if (currentDetailId === parseInt(idVal, 10)) openDetail(currentDetailId, false);
+        }
+      } else {
+        const nextId = plants.length ? Math.max(...plants.map(x => x.id)) + 1 : 1;
+        plants.push({ id: nextId, ...payload });
+        savePlants();
+        showToast(`Yeni kayıt (#${nextId}) eklendi.`);
+      }
+
+      renderList();
+      closeEditModal();
+    }
+
+    // =====================================================
+    // ONAY & JSON YEDEKLEME
+    // =====================================================
+    function openConfirm(title, message, onOk) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      confirmAction = onOk;
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirm() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmAction = null;
+    }
+
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(plants, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'dijital_herbaryum_katalogu.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('JSON dosyası indirildi.');
+    }
+
+    function importJson(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (Array.isArray(data) && data.length > 0) {
+            plants = data;
+            savePlants();
+            renderList();
+            showToast(`${plants.length} kayıt yüklendi.`);
+          } else {
+            showToast('Geçersiz JSON içeriği.');
+          }
+        } catch (err) {
+          showToast('JSON dosyası okunamadı.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =====================================================
+    // OLAY BAĞLANTILARI
+    // =====================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      handleHash();
+      renderList();
+
+      document.getElementById('brandHomeBtn').addEventListener('click', () => showList(true));
+      document.getElementById('backToListBtn').addEventListener('click', () => showList(true));
+      document.getElementById('toggleAdminBtn').addEventListener('click', toggleAdmin);
+      document.getElementById('addPlantBtn').addEventListener('click', () => openEditModal(null));
+      document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+      document.getElementById('importJsonInput').addEventListener('change', e => {
+        importJson(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      document.getElementById('resetDataBtn').addEventListener('click', () => {
+        openConfirm('Varsayılana Dön', 'Tüm düzenlemeleriniz silinip 12 varsayılan bitki kaydı geri yüklenecek.', () => {
+          plants = JSON.parse(JSON.stringify(DEFAULT_PLANTS));
+          savePlants();
+          showList(true);
+          showToast('Varsayılan 12 kayda dönüldü.');
+        });
+      });
+
+      document.getElementById('searchInput').addEventListener('input', renderList);
+      document.querySelectorAll('.lvl-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeLevel = btn.dataset.level;
+          document.querySelectorAll('.lvl-btn').forEach(b => {
+            b.className = b === btn
+              ? 'lvl-btn px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-pine-700 text-herbarium-50 border border-pine-700'
+              : 'lvl-btn px-3 py-2 rounded-xl text-xs font-semibold transition cursor-pointer bg-herbarium-50 text-pine-800 border border-herbarium-300 hover:bg-herbarium-100';
+          });
+          renderList();
+        });
+      });
+
+      document.getElementById('copyDetailLinkBtn').addEventListener('click', () => {
+        if (currentDetailId !== null) copyTextToClipboard(getPlantUrl(currentDetailId));
+      });
+
+      document.getElementById('detailEditBtn').addEventListener('click', () => {
+        if (currentDetailId !== null) openEditModal(currentDetailId);
+      });
+
+      document.getElementById('detailDeleteBtn').addEventListener('click', () => {
+        if (currentDetailId === null) return;
+        const p = plants.find(x => x.id === currentDetailId);
+        if (!p) return;
+        openConfirm('Kaydı Sil', `#${p.id} ${p.turkceAd} kaydını silmek istediğinize emin misiniz?`, () => {
+          plants = plants.filter(x => x.id !== currentDetailId);
+          savePlants();
+          showList(true);
+          showToast('Kayıt silindi.');
+        });
+      });
+
+      document.getElementById('formCanliFile').addEventListener('change', e => {
+        handleImageFileSelect(e.target.files[0], 'formCanliUrl');
+        e.target.value = '';
+      });
+      document.getElementById('formHerbaryumFile').addEventListener('change', e => {
+        handleImageFileSelect(e.target.files[0], 'formHerbaryumUrl');
+        e.target.value = '';
+      });
+
+      document.getElementById('closeEditBtn').addEventListener('click', closeEditModal);
+      document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
+      document.getElementById('plantForm').addEventListener('submit', saveForm);
+
+      document.getElementById('loginCancelBtn').addEventListener('click', closeLoginModal);
+      document.getElementById('loginForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const pass = document.getElementById('adminPasswordInput').value;
+        if (pass === ADMIN_PASSWORD) {
+          closeLoginModal();
+          setAdminState(true);
+          showToast('Yönetici modu açıldı.');
+        } else {
+          showToast('Hatalı şifre.');
+        }
+      });
+
+      document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirm);
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        if (typeof confirmAction === 'function') confirmAction();
+        closeConfirm();
+      });
+
+      window.addEventListener('hashchange', handleHash);
+    });
+  </script>
+</body>
+</html>
